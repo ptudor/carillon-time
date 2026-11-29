@@ -19,10 +19,10 @@ func openCLOCAL(path string, keepNonblock bool) (*Port, error) {
 	if err != nil {
 		return nil, fmt.Errorf("serial: open %s: %w", path, err)
 	}
-	term, err := unix.IoctlGetTermios(fd, unix.TIOCGETA)
+	term, err := ioctlGetTermios(fd, unix.TIOCGETA)
 	if err == nil {
 		term.Cflag |= unix.CLOCAL
-		err = unix.IoctlSetTermios(fd, unix.TIOCSETA, term)
+		err = ioctlSetTermios(fd, unix.TIOCSETA, term)
 	}
 	if err != nil {
 		_ = unix.Close(fd)
@@ -61,7 +61,7 @@ func (p *Port) SetNMEABaud(baud int) error {
 	if !validBaud(baud) {
 		return fmt.Errorf("serial: configure NMEA on %s: unsupported baud %d", p.path, baud)
 	}
-	term, err := unix.IoctlGetTermios(p.fd, unix.TIOCGETA)
+	term, err := ioctlGetTermios(p.fd, unix.TIOCGETA)
 	if err == nil {
 		term.Iflag = 0
 		term.Oflag = 0
@@ -72,7 +72,7 @@ func (p *Port) SetNMEABaud(baud int) error {
 		term.Cc[unix.VMIN], term.Cc[unix.VTIME] = 1, 0
 		// TIOCSETAF drains pending output before applying the new speed and
 		// flushes bytes decoded at the old speed from the input queue.
-		err = unix.IoctlSetTermios(p.fd, unix.TIOCSETAF, term)
+		err = ioctlSetTermios(p.fd, unix.TIOCSETAF, term)
 	}
 	if err != nil {
 		return fmt.Errorf("serial: configure NMEA on %s at %d baud: %w", p.path, baud, err)

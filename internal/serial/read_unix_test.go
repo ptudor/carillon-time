@@ -109,3 +109,35 @@ func TestReadTimeoutStillTimesOut(t *testing.T) {
 		t.Fatalf("error %v, want ErrTimeout", err)
 	}
 }
+
+func TestRetryEINTR(t *testing.T) {
+	calls := 0
+	err := retryEINTR(func() error {
+		calls++
+		if calls < 3 {
+			return unix.EINTR
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("retryEINTR returned %v, want nil", err)
+	}
+	if calls != 3 {
+		t.Fatalf("retryEINTR called function %d times, want 3", calls)
+	}
+}
+
+func TestRetryEINTRReturnsOtherErrors(t *testing.T) {
+	calls := 0
+	want := unix.EIO
+	err := retryEINTR(func() error {
+		calls++
+		return want
+	})
+	if !errors.Is(err, want) {
+		t.Fatalf("retryEINTR returned %v, want %v", err, want)
+	}
+	if calls != 1 {
+		t.Fatalf("retryEINTR called function %d times, want 1", calls)
+	}
+}

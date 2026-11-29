@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retry interrupted termios reads and writes during serial initialization, so
+  a transient signal while a FreeBSD USB tty resumes cannot abort startup.
+
 ## 1.2.2 — 2026-11-29
 
 - Keep one discipline-loop poll exponent and change it by at most one per

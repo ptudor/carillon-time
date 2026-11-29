@@ -11,6 +11,34 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// retryEINTR repeats a serial ioctl interrupted before it took effect. This is
+// observable on FreeBSD when a USB tty resumes while the daemon is configuring
+// it; treating that transient signal as a hard device error aborts startup.
+func retryEINTR(fn func() error) error {
+	for {
+		err := fn()
+		if !errors.Is(err, unix.EINTR) {
+			return err
+		}
+	}
+}
+
+func ioctlGetTermios(fd int, req uint) (*unix.Termios, error) {
+	var term *unix.Termios
+	err := retryEINTR(func() error {
+		var err error
+		term, err = unix.IoctlGetTermios(fd, req)
+		return err
+	})
+	return term, err
+}
+
+func ioctlSetTermios(fd int, req uint, term *unix.Termios) error {
+	return retryEINTR(func() error {
+		return unix.IoctlSetTermios(fd, req, term)
+	})
+}
+
 // ReadTimeout waits up to timeout and reads one available chunk. The port is
 // kept non-blocking so shutdown never depends on another serial byte arriving.
 func (p *Port) ReadTimeout(buf []byte, timeout time.Duration) (int, error) {

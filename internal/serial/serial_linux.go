@@ -31,10 +31,10 @@ func openCLOCAL(path string, keepNonblock bool) (*Port, error) {
 	if err != nil {
 		return nil, fmt.Errorf("serial: open %s: %w", path, err)
 	}
-	term, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	term, err := ioctlGetTermios(fd, unix.TCGETS)
 	if err == nil {
 		term.Cflag |= unix.CLOCAL
-		err = unix.IoctlSetTermios(fd, unix.TCSETS, term)
+		err = ioctlSetTermios(fd, unix.TCSETS, term)
 	}
 	if err != nil {
 		_ = unix.Close(fd)
@@ -74,7 +74,7 @@ func OpenNMEA(path string, baud int) (*Port, error) {
 // descriptor open lets a receiver powered by a USB bridge survive the host
 // side of a baud transition.
 func (p *Port) SetNMEABaud(baud int) error {
-	term, err := unix.IoctlGetTermios(p.fd, unix.TCGETS)
+	term, err := ioctlGetTermios(p.fd, unix.TCGETS)
 	if err == nil {
 		speed, ok := linuxBaud(baud)
 		if !ok {
@@ -89,7 +89,7 @@ func (p *Port) SetNMEABaud(baud int) error {
 			term.Cc[unix.VMIN], term.Cc[unix.VTIME] = 1, 0
 			// TCSETSF drains pending output before applying the new speed and
 			// flushes bytes decoded at the old speed from the input queue.
-			err = unix.IoctlSetTermios(p.fd, unix.TCSETSF, term)
+			err = ioctlSetTermios(p.fd, unix.TCSETSF, term)
 		}
 	}
 	if err != nil {
