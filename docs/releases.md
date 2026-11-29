@@ -30,6 +30,11 @@ use a new version for corrected public artifacts.
 
 ## Public releases
 
+[Carillon v1.2.2](https://github.com/ptudor/carillon-time/releases/tag/v1.2.2)
+adds continuous-open cold-start baud configuration for batteryless u-blox
+receivers and hardens discipline-loop poll changes and long-poll drift
+persistence. See the [1.2.2 release notes](release-notes/v1.2.2.md).
+
 [Carillon v1.2.1](https://github.com/ptudor/carillon-time/releases/tag/v1.2.1)
 improves clock discipline during source changes, acquisition traffic, tracking,
 first-install leap preparation, and socket diagnostics. See the

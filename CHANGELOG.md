@@ -2,12 +2,19 @@
 
 ## Unreleased
 
+## 1.2.2 — 2026-11-29
+
 - Keep one discipline-loop poll exponent and change it by at most one per
   accepted update, preventing a fast-source handoff from abruptly multiplying
   the frequency gain.
 - Extend drift-file stability evidence to the current loop cadence so hourly
   persistence continues at long poll intervals without accepting a frozen
   frequency.
+- Add optional cold-start baud configuration for batteryless u-blox GPS
+  receivers. Carillon keeps one serial descriptor open, preserves every
+  non-baud `UBX-CFG-PRT` field, changes the receiver and host to the desired
+  rate, verifies the complete readback, and repeats the operation after a
+  reconnect without saving receiver nonvolatile memory.
 
 ## 1.2.1 — 2026-11-26
 
