@@ -165,13 +165,15 @@ type Refclock struct {
 	PollMin    int     `toml:"poll_min"`
 	PollMax    int     `toml:"poll_max"`
 
-	// GPS-only serial, sentence and optional PPS settings.
-	Baud       int      `toml:"baud"`
-	PPS        string   `toml:"pps"`
-	PPSEdge    string   `toml:"pps_edge"`
-	PPSOffset  float64  `toml:"pps_offset"`
-	NMEAOffset float64  `toml:"nmea_offset"`
-	Sentences  []string `toml:"sentences"`
+	// GPS-only receiver, serial, sentence and optional PPS settings.
+	Receiver    string   `toml:"receiver"`
+	DefaultBaud int      `toml:"default_baud"`
+	Baud        int      `toml:"baud"`
+	PPS         string   `toml:"pps"`
+	PPSEdge     string   `toml:"pps_edge"`
+	PPSOffset   float64  `toml:"pps_offset"`
+	NMEAOffset  float64  `toml:"nmea_offset"`
+	Sentences   []string `toml:"sentences"`
 
 	// present names the keys the operator actually wrote for this refclock.
 	// Validation of type-specific keys tests presence rather than value: an
@@ -714,7 +716,7 @@ func Validate(cfg *Config) error {
 			// silently ignored is the same mistake with a friendlier face.
 			// None of these are defaulted for type = "pps", so a non-zero
 			// value here can only have been written by the operator.
-			for _, k := range []string{"baud", "pps", "pps_edge", "pps_offset", "nmea_offset", "sentences"} {
+			for _, k := range []string{"receiver", "default_baud", "baud", "pps", "pps_edge", "pps_offset", "nmea_offset", "sentences"} {
 				// Presence, not value: `baud = 0` is a misplaced key just
 				// as much as `baud = 9600` is, and refusing only the
 				// non-zero one made the diagnostic depend on what the
@@ -813,10 +815,28 @@ func validateGPSRefclock(r *Refclock, label string, fail func(string, ...any)) {
 			}
 		}
 	}
-	switch r.Baud {
-	case 4800, 9600, 19200, 38400, 57600, 115200:
-	default:
+	if !validGPSBaud(r.Baud) {
 		fail("%s: baud %d is not one of 4800, 9600, 19200, 38400, 57600, 115200", label, r.Baud)
+	}
+	if r.supplied("receiver") && r.Receiver == "" {
+		fail("%s: receiver must not be empty when supplied", label)
+	}
+	if r.Receiver != "" && r.Receiver != "ublox" {
+		fail("%s: receiver %q is not supported; the only configurable receiver is ublox", label, r.Receiver)
+	}
+	defaultSupplied := r.supplied("default_baud") || r.DefaultBaud != 0
+	if defaultSupplied {
+		if r.Receiver != "ublox" {
+			fail("%s: default_baud requires receiver = %q", label, "ublox")
+		}
+		if !validGPSBaud(r.DefaultBaud) {
+			fail("%s: default_baud %d is not one of 4800, 9600, 19200, 38400, 57600, 115200", label, r.DefaultBaud)
+		}
+		if r.DefaultBaud == r.Baud {
+			fail("%s: default_baud and baud must differ", label)
+		}
+	} else if r.Receiver != "" {
+		fail("%s: receiver requires default_baud", label)
 	}
 	switch r.PPS {
 	case "none", "dcd", "cts":
@@ -843,6 +863,15 @@ func validateGPSRefclock(r *Refclock, label string, fail func(string, ...any)) {
 			fail("%s: duplicate sentence %q", label, sentence)
 		}
 		seen[sentence] = true
+	}
+}
+
+func validGPSBaud(baud int) bool {
+	switch baud {
+	case 4800, 9600, 19200, 38400, 57600, 115200:
+		return true
+	default:
+		return false
 	}
 }
 

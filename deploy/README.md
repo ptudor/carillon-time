@@ -338,6 +338,24 @@ sentences = ["RMC", "ZDA"]
 prefer = true
 ```
 
+A batteryless u-blox receiver can return to its factory UART rate whenever
+power is removed. To have Carillon perform the baud transition while keeping
+the tty continuously open, set `receiver = "ublox"`, set `default_baud` to
+the cold-start rate, and use `baud` for the desired operating rate:
+
+```toml
+receiver = "ublox"
+default_baud = 9600
+baud = 38400
+```
+
+Carillon probes the desired rate first, so a receiver whose backup domain
+retained 38400 is left untouched. Otherwise it reads UART1 `UBX-CFG-PRT`,
+changes only the baud field, and verifies the complete payload at the new
+rate. It does not save nonvolatile receiver configuration. The same operation
+runs after a device reconnect. If two host serial ports expose the same
+receiver UART, put these two initialization keys on exactly one refclock.
+
 `pps = "cts"` requires the low two `pps_mode` bits to select CTS (`1`);
 `pps = "dcd"` requires DCD (`2`).
 

@@ -63,13 +63,15 @@ func (p *PulseTracker) latest() time.Time {
 
 // NMEAConfig configures the serial, sentence-bearing half of a GPS receiver.
 type NMEAConfig struct {
-	Name      string
-	Device    string
-	Baud      int
-	Offset    float64
-	Sentences []string
-	BuildTime time.Time
-	Pulse     *PulseTracker
+	Name        string
+	Device      string
+	Receiver    string
+	DefaultBaud int
+	Baud        int
+	Offset      float64
+	Sentences   []string
+	BuildTime   time.Time
+	Pulse       *PulseTracker
 
 	// Generation returns the engine's measurement epoch. It is captured
 	// with the arrival timestamp of a sentence's '$' and checked again
@@ -123,7 +125,13 @@ func NewNMEA(cfg NMEAConfig, clk clock.Clock, log *slog.Logger) (*NMEA, error) {
 	if err := defaultAndValidateNMEA(&cfg, clk); err != nil {
 		return nil, err
 	}
-	opener := func() (serialReader, error) { return serial.OpenNMEA(cfg.Device, cfg.Baud) }
+	opener := func() (serialReader, error) {
+		r, changed, err := openNMEASerial(cfg)
+		if err == nil && changed && log != nil {
+			log.Info("configured u-blox UART1 baud", "source", cfg.Name, "default_baud", cfg.DefaultBaud, "baud", cfg.Baud)
+		}
+		return r, err
+	}
 	r, err := opener()
 	if err != nil {
 		return nil, fmt.Errorf("refclock %q: %w", cfg.Name, err)
@@ -154,10 +162,23 @@ func defaultAndValidateNMEA(cfg *NMEAConfig, clk clock.Clock) error {
 	if cfg.Device == "" {
 		return fmt.Errorf("refclock %q: device is empty", cfg.Name)
 	}
-	switch cfg.Baud {
-	case 4800, 9600, 19200, 38400, 57600, 115200:
-	default:
+	if !supportedNMEABaud(cfg.Baud) {
 		return fmt.Errorf("refclock %q: unsupported baud %d", cfg.Name, cfg.Baud)
+	}
+	switch cfg.Receiver {
+	case "":
+		if cfg.DefaultBaud != 0 {
+			return fmt.Errorf("refclock %q: default baud requires a receiver", cfg.Name)
+		}
+	case "ublox":
+		if !supportedNMEABaud(cfg.DefaultBaud) {
+			return fmt.Errorf("refclock %q: unsupported default baud %d", cfg.Name, cfg.DefaultBaud)
+		}
+		if cfg.DefaultBaud == cfg.Baud {
+			return fmt.Errorf("refclock %q: default baud and desired baud must differ", cfg.Name)
+		}
+	default:
+		return fmt.Errorf("refclock %q: unsupported receiver %q", cfg.Name, cfg.Receiver)
 	}
 	if !finite(cfg.Offset) {
 		return fmt.Errorf("refclock %q: NMEA offset must be finite", cfg.Name)
@@ -174,6 +195,15 @@ func defaultAndValidateNMEA(cfg *NMEAConfig, clk clock.Clock) error {
 		return fmt.Errorf("refclock %q: nil clock", cfg.Name)
 	}
 	return nil
+}
+
+func supportedNMEABaud(baud int) bool {
+	switch baud {
+	case 4800, 9600, 19200, 38400, 57600, 115200:
+		return true
+	default:
+		return false
+	}
 }
 
 // generation reads the engine's measurement epoch, or 0 when the source was

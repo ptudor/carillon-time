@@ -20,6 +20,12 @@ func OpenNMEA(path string, baud int) (*Port, error) {
 	return nil, fmt.Errorf("serial: open NMEA %s at %d baud: %w", path, baud, ErrUnsupportedPlatform)
 }
 
+func (p *Port) SetNMEABaud(baud int) error {
+	return fmt.Errorf("serial: configure NMEA at %d baud: %w", baud, ErrUnsupportedPlatform)
+}
+
+func (p *Port) WriteAll([]byte, time.Duration) error { return ErrUnsupportedPlatform }
+
 func AttachPPS(path string) (*Port, string, error) {
 	return nil, "", fmt.Errorf("serial: attach PPS to %s: %w", path, ErrUnsupportedPlatform)
 }

@@ -190,6 +190,30 @@ device = "/dev/ttyS0"
 	}
 }
 
+func TestParseGPSUBloxBaud(t *testing.T) {
+	cfg, err := Parse([]byte(`
+[leap]
+acquire = "nist"
+[[refclock]]
+name = "gps"
+type = "gps"
+device = "/dev/ttyS0"
+receiver = "ublox"
+default_baud = 9600
+baud = 38400
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(cfg); err != nil {
+		t.Fatal(err)
+	}
+	r := cfg.Refclocks[0]
+	if r.Receiver != "ublox" || r.DefaultBaud != 9600 || r.Baud != 38400 {
+		t.Fatalf("u-blox baud configuration: %+v", r)
+	}
+}
+
 func TestParseUnknownKey(t *testing.T) {
 	_, err := Parse([]byte("[daemon]\nlog_levle = \"info\"\n[[server]]\naddress = \"a\"\n"))
 	if err == nil {
@@ -636,6 +660,8 @@ func TestRefclockKeysAreRejectedByPresence(t *testing.T) {
 
 	pps := "[[refclock]]\ntype = \"pps\"\ndevice = \"/dev/pps0\"\n"
 	for _, c := range []struct{ key, value, want string }{
+		{"receiver", `"ublox"`, "receiver applies only to type gps"},
+		{"default_baud", "9600", "default_baud applies only to type gps"},
 		{"baud", "9600", "baud applies only to type gps"},
 		{"baud", "0", "baud applies only to type gps"},
 		{"pps", `"dcd"`, "pps applies only to type gps"},
@@ -671,6 +697,20 @@ func TestRefclockKeysAreRejectedByPresence(t *testing.T) {
 			"pps_offset applies only when pps is enabled")
 	})
 
+	for _, c := range []struct {
+		name, settings, want string
+	}{
+		{"receiver without default", "receiver = \"ublox\"\n", "receiver requires default_baud"},
+		{"default without receiver", "default_baud = 9600\n", "default_baud requires receiver"},
+		{"unsupported receiver", "receiver = \"other\"\ndefault_baud = 9600\n", "receiver \"other\" is not supported"},
+		{"equal rates", "receiver = \"ublox\"\ndefault_baud = 9600\nbaud = 9600\n", "default_baud and baud must differ"},
+		{"zero default", "receiver = \"ublox\"\ndefault_baud = 0\n", "default_baud 0 is not one of"},
+	} {
+		t.Run("gps/"+c.name, func(t *testing.T) {
+			check(t, gps+c.settings, c.want)
+		})
+	}
+
 	t.Run("valid blocks still parse", func(t *testing.T) {
 		for _, block := range []string{
 			pps,
@@ -678,6 +718,7 @@ func TestRefclockKeysAreRejectedByPresence(t *testing.T) {
 			gps,
 			gps + "pps = \"none\"\nnmea_offset = 0.15\n",
 			gps + "pps = \"dcd\"\npps_edge = \"assert\"\npps_offset = 0.0\nnmea_offset = 0.15\nbaud = 9600\nsentences = [\"RMC\"]\n",
+			gps + "receiver = \"ublox\"\ndefault_baud = 9600\nbaud = 38400\n",
 		} {
 			cfg, err := Parse([]byte(preamble + block))
 			if err != nil {

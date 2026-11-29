@@ -257,7 +257,8 @@ func runDaemon(args []string) int {
 			pulse = &refclock.PulseTracker{}
 		}
 		nmea, err := refclock.NewNMEA(refclock.NMEAConfig{
-			Name: r.Name + "/nmea", Device: r.Device, Baud: r.Baud,
+			Name: r.Name + "/nmea", Device: r.Device, Receiver: r.Receiver,
+			DefaultBaud: r.DefaultBaud, Baud: r.Baud,
 			Offset: r.NMEAOffset, Sentences: r.Sentences, BuildTime: buildinfo.Time(), Pulse: pulse,
 			Generation: generation.Load,
 		}, clk, log)

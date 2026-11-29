@@ -63,6 +63,17 @@ func OpenNMEA(path string, baud int) (*Port, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := p.SetNMEABaud(baud); err != nil {
+		_ = p.Close()
+		return nil, err
+	}
+	return p, nil
+}
+
+// SetNMEABaud changes an already open tty to raw 8N1 at baud. Keeping the
+// descriptor open lets a receiver powered by a USB bridge survive the host
+// side of a baud transition.
+func (p *Port) SetNMEABaud(baud int) error {
 	term, err := unix.IoctlGetTermios(p.fd, unix.TCGETS)
 	if err == nil {
 		speed, ok := linuxBaud(baud)
@@ -76,14 +87,15 @@ func OpenNMEA(path string, baud int) (*Port, error) {
 			term.Cflag |= unix.CS8 | unix.CLOCAL | unix.CREAD | speed
 			term.Ispeed, term.Ospeed = speed, speed
 			term.Cc[unix.VMIN], term.Cc[unix.VTIME] = 1, 0
-			err = unix.IoctlSetTermios(p.fd, unix.TCSETS, term)
+			// TCSETSF drains pending output before applying the new speed and
+			// flushes bytes decoded at the old speed from the input queue.
+			err = unix.IoctlSetTermios(p.fd, unix.TCSETSF, term)
 		}
 	}
 	if err != nil {
-		_ = p.Close()
-		return nil, fmt.Errorf("serial: configure NMEA on %s: %w", path, err)
+		return fmt.Errorf("serial: configure NMEA on %s at %d baud: %w", p.path, baud, err)
 	}
-	return p, nil
+	return nil
 }
 
 func linuxBaud(baud int) (uint32, bool) {

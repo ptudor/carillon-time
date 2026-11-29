@@ -52,6 +52,38 @@ func (p *Port) ReadTimeout(buf []byte, timeout time.Duration) (int, error) {
 	return n, nil
 }
 
+// WriteAll queues every byte before timeout. Ttys are kept non-blocking so a
+// receiver that stops accepting data cannot hang daemon startup or shutdown.
+func (p *Port) WriteAll(buf []byte, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for len(buf) != 0 {
+		n, err := unix.Write(p.fd, buf)
+		if n > 0 {
+			buf = buf[n:]
+			continue
+		}
+		if err != nil && !errors.Is(err, unix.EAGAIN) && !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EINTR) {
+			return fmt.Errorf("serial: write %s: %w", p.path, err)
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("serial: write %s: %w", p.path, ErrTimeout)
+		}
+		if remaining > 100*time.Millisecond {
+			remaining = 100 * time.Millisecond
+		}
+		fds := []unix.PollFd{{Fd: int32(p.fd), Events: unix.POLLOUT}}
+		ready, pollErr := unix.Poll(fds, int(remaining/time.Millisecond)+1)
+		if pollErr != nil && !errors.Is(pollErr, unix.EINTR) {
+			return fmt.Errorf("serial: poll for write %s: %w", p.path, pollErr)
+		}
+		if ready > 0 && fds[0].Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
+			return fmt.Errorf("serial: write %s: device unavailable (events %#x)", p.path, fds[0].Revents)
+		}
+	}
+	return nil
+}
+
 // pollFn and readFn return the syscall seam, defaulting to the real calls.
 func (p *Port) pollFn() func([]unix.PollFd, int) (int, error) {
 	if p.poll != nil {

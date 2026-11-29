@@ -480,6 +480,18 @@ sentences   = ["RMC", "ZDA"]  # accepted talkers: GP, GN, GL, GA, BD
 prefer      = true
 ```
 
+A batteryless u-blox receiver may return its UART to a factory rate whenever
+the tty closes and a USB bridge's `PWREN#` output removes receiver power. Set
+`receiver = "ublox"`, `default_baud` to that cold-start rate, and `baud` to
+the desired operating rate. Carillon opens the tty once at the desired rate,
+probes UART1, falls back to `default_baud` when necessary, copies the current
+`UBX-CFG-PRT` payload while changing only its baud field, and switches the
+same open descriptor to the desired rate before verifying the readback. It
+does not save receiver nonvolatile memory. The operation is repeated by the
+normal device-reopen path after a disconnect. If two physical ports expose
+one receiver UART, exactly one refclock block owns this initialization; the
+other can be opened at the desired rate before the owner performs the switch.
+
 **One receiver, one port, on both platforms.** `pps = "dcd"` names the pulse
 pin on the receiver's own tty and is the normal configuration everywhere. On
 FreeBSD, native UART PPS and NMEA use independent opens of the same callout
