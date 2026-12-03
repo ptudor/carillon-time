@@ -294,6 +294,15 @@ max_slew_ppm = 500
 # server answers LI=3 / stratum 16 for the whole window, so every client and
 # every downstream carillon rejects it while it counts.
 settle_updates = 1
+# Seconds after start to wait for a `prefer` source that has not delivered
+# its first estimate yet, before the other sources may slew the clock
+# (DESIGN.md section 6.5). A PPS or GPS window takes 2^poll_min seconds to
+# fill; until then a pool server or raw NMEA would steer a clock the PPS had
+# left good to a microsecond, and cost minutes of recovery. Steps are never
+# held. The server answers LI=3 / stratum 16 while it waits, and a preferred
+# source that is still absent when the wait ends is reported as lost. Raise
+# it for a refclock with poll_min above 4; 0 disables the wait.
+prefer_grace = 40
 
 # --- Stepping policy --------------------------------------------------------
 [step]

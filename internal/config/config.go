@@ -363,6 +363,12 @@ type Discipline struct {
 	// on a path noisy enough that a single post-step sample is not
 	// convincing.
 	SettleUpdates int `toml:"settle_updates"`
+
+	// PreferGrace is how long after start (seconds) the loop waits for a
+	// `prefer` source that has not yet delivered an estimate before letting
+	// the other survivors slew the clock (DESIGN.md §6.5). Steps are never
+	// held. Zero disables the wait.
+	PreferGrace float64 `toml:"prefer_grace"`
 }
 
 // Step is the clock stepping policy (DESIGN.md §6.6).
@@ -423,6 +429,7 @@ func Default() *Config {
 			HoldoverMax:   3600,
 			MaxSlewPPM:    500,
 			SettleUpdates: 1,
+			PreferGrace:   40,
 		},
 		Step: Step{
 			Threshold:      0.5,
@@ -774,6 +781,9 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.Discipline.SettleUpdates < 1 {
 		fail("discipline: settle_updates %d must be at least 1", cfg.Discipline.SettleUpdates)
+	}
+	if !inRange(cfg.Discipline.PreferGrace, 0, 3600) {
+		fail("discipline: prefer_grace %v must be between 0 (disabled) and 3600 seconds", cfg.Discipline.PreferGrace)
 	}
 
 	if !seconds(cfg.Step.Threshold) {

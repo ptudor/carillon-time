@@ -200,6 +200,17 @@ func (l *Loop) stepAllowed() bool {
 	}
 }
 
+// slews reports whether Update would treat this offset as an ordinary phase
+// correction, as opposed to stepping, deferring a step or refusing it. It is
+// the same precedence Update applies, asked without changing any state.
+func (l *Loop) slews(offset float64) bool {
+	abs := math.Abs(offset)
+	if abs > l.cfg.Panic {
+		return false
+	}
+	return !(abs > l.cfg.StepThreshold && l.stepAllowed())
+}
+
 // Update feeds the loop a new system offset from a source at sourcePoll at
 // monotonic time now. The source poll is a target for the loop's single
 // system-wide poll exponent; an accepted update moves that exponent by at

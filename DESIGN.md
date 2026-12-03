@@ -806,6 +806,9 @@ to an older survivor does not advertise less uncertainty than it has.
   source's* offset and the other survivors only contribute to `ψ_sys`. If it
   is a falseticker or unreachable, combining proceeds without it and the
   status shows `prefer_lost = true` (metric + ERROR log, once per transition).
+  A `prefer` source that has not yet delivered its first estimate after a
+  start is neither: it is still acquiring, and for `prefer_grace` seconds it
+  is waited for instead of reported (§6.5, *Startup grace*).
 - **PPS override:** a qualified (§5.2), locked PPS source that is also
   `prefer` is the system source outright; nothing else contributes to
   `θ_sys`. This is the ntpd "PPS peer" behaviour and is what makes the home
@@ -994,6 +997,54 @@ touching the engine.
   `STA_UNSYNC`. If other survivors exist (e.g. NTP servers after PPS loss),
   they become the system source immediately and there is no holdover, only a
   stratum change.
+
+**Startup grace for a `prefer` source.** A reference clock needs a full
+window before it says anything — 2^poll seconds, 16 s by default — while a
+pool server answers in a fraction of a second and raw NMEA once a second. A
+host restarted with a clock its PPS had disciplined to a microsecond used to
+spend that interval being steered by sources a thousand times worse. Measured
+on a FreeBSD stratum-1 host on 2026-12-03: a pool server reading +2.9 ms
+across an asymmetric path took the first update, NMEA reading +1.9 ms then
+drove the loop once a second and walked the frequency 1.2 ppm off, and the
+first two PPS estimates were rejected by the popcorn gate because they
+differed from the last NMEA offset. The clock ended up 1 ms out, the
+frequency swung 2.9 ppm past its true value on the way back, and recovery
+took fourteen minutes — every restart.
+
+So for `[discipline] prefer_grace` seconds after start (default 40: two
+16-second refclock windows plus eight seconds to open and configure the
+device; 0 disables), while a configured, selectable `prefer` source has
+**never yet survived selection**:
+
+- an offset from the other survivors that the loop would *slew* is held. The
+  loop does not run, the sample is not consumed, the state stays where it is
+  (UNSYNCED on an ordinary start, so the server answers LI=3), and
+  `carillonctl tracking` reports *waiting for the preferred source*;
+- an offset the **step policy** acts on is not held. A clock that is seconds
+  out cannot wait, and a PPS cannot be qualified at all until its numbering
+  source reads inside the 0.4 s guard band (§5.2). After such a step the
+  fallback's slew corrections are held like any other;
+- selection, PPS qualification and leap majority run as usual — the held
+  sources still vouch for the second;
+- `prefer_lost` is not reported. A source that has not arrived has not been
+  lost, and this is what stops the ERROR that every healthy start used to log
+  a few seconds before *preferred source is back in charge*.
+
+The wait ends when the preferred source survives, which makes its first
+estimate the loop's first update, or when the grace runs out. Then the
+survivors drive exactly as before and the absent source is reported: a
+miswired GPS still raises the ERROR, forty seconds after start instead of
+one. The grace is for acquisition only — a preferred source that has been
+usable and is then lost, even inside the window, is an ordinary loss with an
+immediate fallback. The cost is the wait itself: a host restarted while its
+preferred source is down stays unsynchronized for `prefer_grace` seconds
+longer than it would have.
+
+The same host restarted with the grace in place, an hour later: the loop's
+first update was the PPS's own first estimate, 16 s after start, reading
+−0.3 µs. The worst pulse in the three minutes that followed was 2.5 µs from
+the second, against 1.1 ms in the same window after the earlier restart, and
+the frequency moved less than 0.01 ppm.
 
 PPS-specific: **locked** means the PPS window σ < `lock_jitter` and the source
 is qualified; lock is lost after 8 missed pulses (reach 0) or when σ exceeds
@@ -1581,6 +1632,7 @@ recv_buffer    = 4194304
 min_survivors = 1
 holdover_max  = 3600
 max_slew_ppm  = 500
+prefer_grace  = 40                                  # §6.5, Startup grace
 
 [step]
 threshold = 0.5
@@ -2237,6 +2289,19 @@ uses an experimental opt-in extension with bounded pull requests and preserves
 ordinary NTP behavior. Trust is inherited through configured distributors;
 untrusted public relaying would require origin signatures. See §6.8, §8.5 and
 the M5 specification and implementation verification record.
+
+**D17 — Wait for the preferred source at start; do not steer on its stand-ins.**
+`prefer` is the operator saying which source should drive the clock. A
+reference clock is the slowest source to produce its first estimate and the
+best once it has, so serving a few seconds sooner by slewing toward a pool
+server or raw NMEA costs a restarted stratum-1 host a millisecond of phase
+and minutes of frequency recovery (§6.5). The wait is bounded
+(`prefer_grace`, 40 s), never delays a step, and reports the source as lost
+when it runs out. Rejected: releasing the wait early when the preferred
+source's first poll fails — one lost `iburst` packet would release it two
+seconds before the reply that makes the wait worthwhile; and holding the
+phase while letting the state reach SYNCED — a daemon that has applied no
+measurement has nothing to serve as synchronized.
 
 ---
 

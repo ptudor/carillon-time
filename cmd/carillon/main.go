@@ -337,6 +337,7 @@ func runDaemon(args []string) int {
 			MinSurvivors:  cfg.Discipline.MinSurvivors,
 			HoldoverMax:   cfg.Discipline.HoldoverMax,
 			SettleUpdates: cfg.Discipline.SettleUpdates,
+			PreferGrace:   cfg.Discipline.PreferGrace,
 			LocalRefIDs:   localRefIDs(log),
 		},
 		DriftFile:         cfg.Daemon.DriftFile,

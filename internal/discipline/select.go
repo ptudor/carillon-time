@@ -286,6 +286,12 @@ type Selection struct {
 	// among the survivors.
 	PreferLost bool
 
+	// AwaitingPrefer is set while the startup grace is open and a configured
+	// prefer source has not yet been usable: the survivors are fallbacks
+	// standing in for a source that is still acquiring. See
+	// SelectOptions.PreferGraceOpen.
+	AwaitingPrefer bool
+
 	// PPSQualified reports whether a numbering source vouched for the
 	// current second, allowing PPS sources to be used.
 	PPSQualified bool
@@ -347,6 +353,14 @@ type SelectOptions struct {
 	// (RA6X-001, RA6X-025). Nil means no correction is known, which is the
 	// right answer for a caller that is not driving a clock.
 	AppliedSince func(at, now float64) float64
+
+	// PreferGraceOpen reports that the daemon started recently enough for a
+	// configured prefer source to still be acquiring its first estimate (a
+	// PPS or NMEA window takes 2^poll seconds to fill). While it is set and
+	// no prefer source has ever survived, the selection is marked
+	// AwaitingPrefer and the prefer source is not reported lost: it has not
+	// been lost, it has not arrived yet.
+	PreferGraceOpen bool
 }
 
 // SelectAt is Select with the selection context.
@@ -466,8 +480,22 @@ func SelectAt(sources []*SourceState, now float64, minSurvivors int, opts Select
 	// reported healthy (RA6X-050). Once some source has established
 	// service, a configured preferred source that is not usable is
 	// reported, whether or not it has ever answered.
+	//
+	// The startup grace narrows that once more, by time: while it is open
+	// and no prefer source has ever been usable, the prefer source is still
+	// acquiring. Nothing is reported, and the caller withholds the fallback
+	// sources' slew corrections, until it arrives or the grace runs out.
+	if opts.PreferGraceOpen && preferConfigured {
+		sel.AwaitingPrefer = true
+		for _, s := range sources {
+			if s.Prefer && !s.NoSelect && s.everSurvived {
+				sel.AwaitingPrefer = false
+				break
+			}
+		}
+	}
 	fallbackEstablished := anySurvived || len(survivors) > 0
-	reportPreferLost := preferConfigured && fallbackEstablished
+	reportPreferLost := preferConfigured && fallbackEstablished && !sel.AwaitingPrefer
 	if len(survivors) == 0 || len(survivors) < minSurvivors {
 		sel.PreferLost = reportPreferLost
 		return sel

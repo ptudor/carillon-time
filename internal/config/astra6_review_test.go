@@ -205,6 +205,8 @@ func TestAstra6NumericSettingBounds(t *testing.T) {
 		"drift_stable_spread_ppm": {func(c *Config, v float64) { c.Daemon.DriftStableSpreadPPM = v }, 1e-9, 1000, 0},
 		"rate_limit_pps":          {func(c *Config, v float64) { c.Serve.RateLimitPPS = v }, 1e-9, 1e9, 0},
 		"rate_burst":              {func(c *Config, v float64) { c.Serve.RateBurst = v }, 1, 1e9, 0.5},
+		// Zero is the documented way to turn the startup wait off.
+		"prefer_grace": {func(c *Config, v float64) { c.Discipline.PreferGrace = v }, 0, 3600, -1},
 	}
 	for field, spec := range rangeFields {
 		cases := []struct {

@@ -112,7 +112,7 @@ func TestParseFull(t *testing.T) {
 	if cfg.Step.Panic != 1000 || cfg.Step.PanicAtStartup {
 		t.Fatalf("step defaults not preserved: %+v", cfg.Step)
 	}
-	if cfg.Discipline.HoldoverMax != 3600 {
+	if cfg.Discipline.HoldoverMax != 3600 || cfg.Discipline.PreferGrace != 40 {
 		t.Fatalf("discipline: %+v", cfg.Discipline)
 	}
 }
@@ -394,6 +394,8 @@ func TestValidateRules(t *testing.T) {
 		{"holdover_max", func(c *Config) { c.Discipline.HoldoverMax = 0 }, "holdover_max"},
 		{"max_slew high", func(c *Config) { c.Discipline.MaxSlewPPM = 501 }, "max_slew_ppm"},
 		{"max_slew zero", func(c *Config) { c.Discipline.MaxSlewPPM = 0 }, "max_slew_ppm"},
+		{"prefer_grace negative", func(c *Config) { c.Discipline.PreferGrace = -1 }, "prefer_grace"},
+		{"prefer_grace too long", func(c *Config) { c.Discipline.PreferGrace = 3601 }, "prefer_grace"},
 		{"step threshold", func(c *Config) { c.Step.Threshold = 0 }, "threshold"},
 		{"step limit", func(c *Config) { c.Step.Limit = -2 }, "limit -2"},
 		{"step panic", func(c *Config) { c.Step.Panic = 0.1 }, "panic 0.1 must be greater than threshold"},

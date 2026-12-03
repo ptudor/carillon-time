@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Wait up to `[discipline] prefer_grace` seconds (default 40) after start for
+  a `prefer` source that has not delivered its first estimate before letting
+  other sources slew the clock. A restarted PPS host was being steered by a
+  pool server and raw NMEA for the 16 seconds its first PPS window took to
+  fill, which cost about 1 ms of phase and fourteen minutes of recovery. Steps
+  are not held. The daemon answers as unsynchronized while it waits, and no
+  longer logs `preferred source is not usable` at every healthy start; a
+  preferred source still absent when the wait ends is reported then.
 - Retry interrupted termios reads and writes during serial initialization, so
   a transient signal while a FreeBSD USB tty resumes cannot abort startup.
 

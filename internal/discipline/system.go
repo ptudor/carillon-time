@@ -48,6 +48,18 @@ type Config struct {
 	// that another step is no longer on the table. Zero selects 1.
 	SettleUpdates int
 
+	// PreferGrace is how long after start (seconds) the loop waits for a
+	// configured prefer source that has not yet been usable before letting
+	// the other survivors correct the clock by slewing. Offsets that the
+	// step policy acts on are never held. Zero disables the wait.
+	//
+	// A restarted host whose clock a PPS had disciplined to a microsecond
+	// otherwise spends the seconds before the first PPS window fills being
+	// steered by sources a thousand times worse — a pool server across an
+	// asymmetric path, raw NMEA — and then several minutes recovering the
+	// phase and frequency they cost it.
+	PreferGrace float64
+
 	// LocalRefIDs is the set of RFC 5905 §7.3 reference identifiers that
 	// name this host: one per local unicast address. Selection refuses a
 	// source that is this daemon, or whose reference points back at it, so
@@ -177,6 +189,11 @@ type System struct {
 	// which that dispersion ages. It is not lastUpdate: the loop can run at
 	// a moment later than the observation it ran on.
 	rootDispAt float64
+
+	// startedAt is the first time this system was asked to select, from
+	// which Config.PreferGrace runs.
+	startedAt float64
+	started   bool
 
 	// unsyncedReason records why the daemon is UNSYNCED, so the refid it
 	// advertises tells the operator which of the three causes it is.
@@ -341,9 +358,13 @@ func (s *System) reselect(now float64) Result {
 	for _, src := range all {
 		prev[src.Name] = src.Status
 	}
+	if !s.started {
+		s.startedAt, s.started = now, true
+	}
 	sel := SelectAt(all, now, s.cfg.MinSurvivors, SelectOptions{
-		LocalRefIDs:  s.cfg.LocalRefIDs,
-		AppliedSince: s.loop.AppliedSince,
+		LocalRefIDs:     s.cfg.LocalRefIDs,
+		AppliedSince:    s.loop.AppliedSince,
+		PreferGraceOpen: s.cfg.PreferGrace > 0 && now-s.startedAt < s.cfg.PreferGrace,
 	})
 	res.Events = append(res.Events, sel.Events...)
 	for _, src := range all {
@@ -410,6 +431,17 @@ func (s *System) reselect(now float64) Result {
 		s.sysName = sel.System.Name
 		s.updateReason = "filter sample already used"
 		res.Events = append(res.Events, Event{Kind: EventSystemSource, Source: s.sysName})
+	}
+	// Startup grace: the prefer source has not delivered its first estimate
+	// yet and the survivors standing in for it only want a slew. Hold it.
+	// The sample is not consumed, so if the grace runs out with the prefer
+	// source still absent the next selection applies it as before. A step
+	// is not held: a clock that is seconds out cannot wait, and a PPS cannot
+	// be qualified at all until its numbering source reads inside the guard
+	// band.
+	if sel.AwaitingPrefer && s.loop.slews(sel.Offset) {
+		s.updateReason = "waiting for the preferred source"
+		return res
 	}
 	// Run the loop only when the system source has a sample it has not
 	// already used; updates from other sources just refresh the selection.
